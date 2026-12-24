@@ -459,7 +459,7 @@ pub fn markov(rank: u64) -> Option<dflash::MarkovConfig> {
     })
 }
 
-/// Untied toy decoder over `seqs` slots, tapping layers 1 and 2.
+/// Untied toy decoder that taps layers 1 and 2.
 pub fn toy_tapped(seqs: u64, ctx: u64) -> (decoder::Config, TargetSpec) {
     let mut cfg = decoder::Config::toy(seqs, ctx);
     (cfg.tied, cfg.stack.taps) = (false, vec![1, 2]);
@@ -467,7 +467,7 @@ pub fn toy_tapped(seqs: u64, ctx: u64) -> (decoder::Config, TargetSpec) {
     (cfg, spec)
 }
 
-/// The `toy_tapped` target and a DFlash drafter with the same slots.
+/// The `toy_tapped` target and a DFlash drafter.
 pub fn toy_dflash_pair(seqs: u64, ctx: u64) -> (Graph, Graph) {
     let (cfg, spec) = toy_tapped(seqs, ctx);
     let d_cfg = dflash::Config::toy(&spec, 4, 0, seqs, ctx);

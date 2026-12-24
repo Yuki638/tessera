@@ -463,7 +463,7 @@ pub(super) fn dfly_pair_ext(
     }
     dfly_pair(cfg, (t_ctx, d_ctx), (2048, 2))
 }
-/// Plain target, tapped target and DFly graphs, with the DFly config.
+/// Plain and tapped targets, DFly graph and DFly config.
 pub fn dfly_pair(
     mut cfg: hy4::Config,
     (t_ctx, d_ctx): (u64, u64),

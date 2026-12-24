@@ -52,7 +52,7 @@ fn paused(batch: &BatchMtp<'_>, got: &[Vec<Event>]) -> usize {
     got.len().saturating_sub(done + held)
 }
 
-/// Runs `reqs` together. Gives answers and the most paused at once.
+/// Runs `reqs`. Gives answers and the peak paused count.
 fn run_paused(batch: &mut BatchMtp<'_>, reqs: Vec<Request>) -> (Vec<Vec<Event>>, usize) {
     let rxs = submit_all(batch, reqs);
     let (mut got, mut most) = (vec![Vec::new(); rxs.len()], 0);
@@ -105,7 +105,7 @@ fn batch_mtp_preempts() {
         let tag = format!("headroom={headroom}");
         let most = run_and_check(&mut batch, &prompts, &expected, &tag);
         if headroom == 0 {
-            assert!(most > 0, "{tag}: no answer paused");
+            assert!(most > 0, "{tag}: expected a paused answer");
             let (mut sp, mut pen) = (Sampling::default(), Penalties::default());
             (sp.temperature, sp.top_p, sp.top_k, sp.seed, pen.presence) =
                 (0.7, 0.95, 8, Some(7), 3.0);
@@ -367,7 +367,7 @@ fn run_dual_preempt(
     batch.reuse();
     assert!(
         check(&mut batch, &prompts, &expected, tag) > 0,
-        "{tag}: no answer paused"
+        "{tag}: expected a paused answer"
     );
     dflash_dr.tap_stats()
 }
