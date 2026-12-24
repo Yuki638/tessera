@@ -5,11 +5,11 @@ mod dflash_batch;
 
 use common::{
     answer, asks, collect_ids, dflash2_cfg, gen_ids, host_settings, ids_of, kept_count,
-    loopback_links, open_drafter, open_engine, open_tp_dflash, req, run_all, run_each, sink,
-    spec_events, submit_all, target_spec, toy_tapped,
+    open_drafter, open_engine, open_tp_dflash, ranks, req, run_all, run_each, sink, spec_events,
+    submit_all, target_spec, toy_tapped,
 };
 use tessera_engine::Engine;
-use tessera_engine::comm::Transport;
+use tessera_engine::comm::{Sockets, Transport};
 use tessera_engine::{Event, Recipe, Request, ThinkLimit};
 use tessera_graph::Graph;
 use tessera_lower::Settings;

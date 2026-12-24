@@ -7,14 +7,15 @@ use common::{
     kept_count, mla_cfg, open_drafter, open_engine, open_mtp_on, open_mtp_pair, open_target, req,
     run_all, run_each, ssd_stores, submit_all, target_spec, tight_paged,
 };
+use tessera_engine::comm::Sockets;
 use tessera_engine::kv::KvConfig;
 use tessera_engine::{
-    Event, Penalties, Prefix, Recipe, Request, Sampling, Settings, Steps, VisualPrompt,
+    Engine, Event, Penalties, Prefix, Recipe, Request, Sampling, Settings, Steps, VisualPrompt,
 };
 use tessera_graph::{Bf16, Graph};
 use tessera_models::dflash;
 use tessera_models::{mla, mtp};
-use tessera_speculate::{BatchMtp, CostModel, DualSelector, SpecLen};
+use tessera_speculate::{BatchMtp, CostModel, DualSelector, MtpDrafter, SpecLen};
 use tessera_testkit::{Noise, weights};
 
 /// `len` ids from `i * mul + add`, modulo 16.
@@ -217,6 +218,18 @@ fn batch_mtp_ssd_restore() {
     );
 }
 
+/// A reusing `BatchMtp` over one rank's pair.
+fn tp_batch(r: &mut (Engine, MtpDrafter), chunk: usize, headroom: Option<usize>) -> BatchMtp<'_> {
+    let mut b = BatchMtp::new(&mut r.0, &mut r.1, 2)
+        .unwrap()
+        .with_prefill_chunk(chunk);
+    if let Some(rows) = headroom {
+        b = b.with_admit_headroom(rows);
+    }
+    b.reuse();
+    b
+}
+
 /// Runs `run_lead` on rank 0 as rank 1 follows.
 fn run_tp_preempt(
     (tg, mg, ctx, chunk): (Graph, Graph, usize, usize),
@@ -226,39 +239,24 @@ fn run_tp_preempt(
     headroom: Option<usize>,
     run_lead: impl FnOnce(&mut BatchMtp<'_>),
 ) {
-    let [[s0, s1], [c0, c1]] = common::loopback_links();
-    let (tg_f, mg_f, r_f, s_f) = (tg.clone(), mg.clone(), paged.clone(), settings.clone());
-    let follow_kv = lead_kv
-        .filter(|_| shared)
-        .map(|(t, m)| (t.clone(), m.clone()));
-    fn setup(b: BatchMtp<'_>, chunk: usize, headroom: Option<usize>) -> BatchMtp<'_> {
-        let mut b = b.with_prefill_chunk(chunk);
-        if let Some(rows) = headroom {
-            b = b.with_admit_headroom(rows);
-        }
-        b.reuse();
-        b
-    }
-    let follower = std::thread::spawn(move || {
-        let kv = follow_kv.as_ref().map(|(t, m)| (t, m));
-        let links = (Box::new(s1) as _, Box::new(c1) as _);
-        let (mut te, mut dr) = open_mtp_pair((tg_f, mg_f, ctx), (&r_f, &s_f), seeds, kv, links);
-        setup(BatchMtp::new(&mut te, &mut dr, 2).unwrap(), chunk, headroom)
-            .follow()
-            .unwrap();
+    let open = |rank: u32, s: Sockets, c: Sockets| {
+        let kv = lead_kv.filter(|_| rank == 0 || shared);
+        let links = (Box::new(s) as _, Box::new(c) as _);
+        open_mtp_pair(
+            (tg.clone(), mg.clone(), ctx),
+            (paged, settings),
+            seeds,
+            kv,
+            links,
+        )
+    };
+    let lead = |r: &mut (Engine, MtpDrafter)| {
+        run_lead(&mut tp_batch(r, chunk, headroom));
+        r.0.dismiss().unwrap();
+    };
+    ranks(open, lead, |r| {
+        tp_batch(r, chunk, headroom).follow().unwrap()
     });
-    let links = (Box::new(s0) as _, Box::new(c0) as _);
-    let (mut target, mut drafter) =
-        open_mtp_pair((tg, mg, ctx), (paged, settings), seeds, lead_kv, links);
-    let mut batch = setup(
-        BatchMtp::new(&mut target, &mut drafter, 2).unwrap(),
-        chunk,
-        headroom,
-    );
-    run_lead(&mut batch);
-    drop(batch);
-    target.dismiss().unwrap();
-    follower.join().unwrap();
 }
 
 #[test]
