@@ -4,6 +4,7 @@ use tessera_engine::Prefix;
 use tessera_engine::testing::{
     collect_ids, gen_ids, host_settings, loopback_links, open_target, req,
 };
+use tessera_engine_hooks::{Error, Head, Row, TapsBuf};
 use tessera_models::decoder::{Config, stepper};
 use tessera_models::dflash;
 use tessera_models::shared::Swiglu;
@@ -253,26 +254,9 @@ impl<'a> DynamicKvHooks<'a> {
 
 impl tessera_engine_hooks::Hooks for DynamicKvHooks<'_> {
     tessera_speculate_cases::fwd_hooks_common!();
-    fn logits_local(
-        &mut self,
-        rows: &[tessera_engine_hooks::Row],
-        p: &[u32],
-        t: bool,
-        pk: bool,
-    ) -> Result<(Vec<f32>, usize, Option<tessera_engine_hooks::TapsBuf>), tessera_engine_hooks::Error>
-    {
-        tessera_engine_hooks::Hooks::logits_local(self.inner, rows, p, t, pk)
-    }
-    fn launch_local(
-        &mut self,
-        rows: &[tessera_engine_hooks::Row],
-        p: &[u32],
-        hd: tessera_engine_hooks::Head,
-        t: bool,
-        pk: bool,
-    ) -> Result<(Vec<u32>, Option<tessera_engine_hooks::TapsBuf>), tessera_engine_hooks::Error>
-    {
-        tessera_engine_hooks::Hooks::launch_local(self.inner, rows, p, hd, t, pk)
+    tessera_speculate_cases::fwd_hooks_common! { @m
+        fn logits_local(&mut self, r: &[Row], p: &[u32], t: bool, pk: bool) -> Result<(Vec<f32>, usize, Option<TapsBuf>), Error>;
+        fn launch_local(&mut self, r: &[Row], p: &[u32], h: Head, t: bool, pk: bool) -> Result<(Vec<u32>, Option<TapsBuf>), Error>;
     }
     fn lanes(&self) -> Option<&tessera_engine_hooks::Lanes> {
         Some(&self.view)
@@ -283,10 +267,7 @@ impl tessera_engine_hooks::Hooks for DynamicKvHooks<'_> {
     fn max_pool_pages(&self) -> usize {
         self.max_pages
     }
-    fn resize_kv_pool(
-        &mut self,
-        target_pages: usize,
-    ) -> Result<usize, tessera_engine_hooks::Error> {
+    fn resize_kv_pool(&mut self, target_pages: usize) -> Result<usize, Error> {
         let got = target_pages.clamp(self.min_pages, self.max_pages);
         self.view = tessera_engine_hooks::Lanes::new(
             self.view.page,
@@ -430,8 +411,7 @@ macro_rules! resize_case {
     }};
 }
 
-fn no_room(e: &Result<(), tessera_engine_hooks::Error>) -> bool {
-    use tessera_engine_hooks::Error;
+fn no_room(e: &Result<(), Error>) -> bool {
     matches!(e, Err(Error::Kept(tessera_engine::kv::Error::NoRoom(_))))
 }
 

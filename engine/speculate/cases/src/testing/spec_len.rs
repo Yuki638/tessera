@@ -100,18 +100,6 @@ fn dual_selector_switching() {
     );
 }
 
-fn submit_req(batch: &mut BatchMtp<'_>, p: &[u32], max: usize) -> std::sync::mpsc::Receiver<Event> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    batch.submit(req(p, max), Box::new(move |e| tx.send(e).is_ok()));
-    rx
-}
-
-fn assert_done_len(rx: std::sync::mpsc::Receiver<Event>, want: &[u32]) {
-    let evs: Vec<_> = rx.try_iter().collect();
-    assert_eq!(collect_ids(&evs), want);
-    assert_eq!(evs.last(), Some(&Event::Done(Reason::Length)));
-}
-
 fn batch_dual_prefill() {
     let settings = host_settings();
     let (t_graph, d_graph, m_graph) = super::tp_kv_proto::dual_graphs(2, 1, 32);
@@ -138,7 +126,7 @@ fn batch_dual_prefill() {
         )
         .unwrap()
         .with_prefill_chunk(3);
-        let rx = submit_req(&mut batch, prompt, 4);
+        let rx = super::submit_all(&mut batch, vec![req(prompt, 4)]).remove(0);
         // Non-final chunks stream into DFlash before final prefill.
         assert!(batch.step().unwrap() && batch.step().unwrap());
         rx
@@ -158,9 +146,9 @@ fn batch_dual_prefill() {
     )
     .unwrap()
     .with_prefill_chunk(3);
-    let rx2 = submit_req(&mut batch, prompt, 4);
-    while batch.step().unwrap() {}
-    assert_done_len(rx2, &want);
+    let evs = run_all(&mut batch, vec![req(prompt, 4)]).remove(0);
+    assert_eq!(collect_ids(&evs), want);
+    assert_eq!(evs.last(), Some(&Event::Done(Reason::Length)));
 }
 
 fn stateful_batch_sampled() {
