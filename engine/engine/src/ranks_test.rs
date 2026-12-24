@@ -1,5 +1,5 @@
+use crate::Engine;
 use crate::testing::{host_settings, loopback_links, open_on, row};
-use crate::{Engine, VisualPrompt, VisualSpan};
 use tessera_engine_comm::Sockets;
 use tessera_engine_forward::probe::{Launch, Picked};
 use tessera_lower::Recipe;
@@ -57,20 +57,10 @@ fn multimodal_mla_ranks() {
     let g1 = g.clone();
     let follower = std::thread::spawn(move || open(g1, Some([s1, c1]), true).follow().unwrap());
     let (mut lead, mut alone) = (open(g.clone(), Some([s0, c0]), true), open(g, None, false));
-    let vis = VisualPrompt {
-        embeddings: (0..12 * hidden)
-            .map(|i| (((i * 37 + 11) % 29) as f32 - 14.0) * 0.25)
-            .collect(),
-        hidden,
-        spans: vec![VisualSpan {
-            pos: 3,
-            len: 12,
-            embed_off: 0,
-            grid_h: 3,
-            grid_w: 3,
-            row_stride: 4,
-        }],
-    };
+    let emb = (0..12 * hidden).map(|i| (((i * 37 + 11) % 29) as f32 - 14.0) * 0.25);
+    let mut vis = crate::testing::image(3, [3, 4], emb.collect());
+    // Three columns in a row stride of four.
+    vis.spans[0].grid_w = 3;
     lead.set_slot_visual(0, Some(vis.clone()));
     alone.set_slot_visual(0, Some(vis));
     let rows: Vec<_> = (0..28u32).map(|p| row(0, (p * 5 + 3) % 32, p)).collect();
@@ -189,6 +179,7 @@ macro_rules! fwd_run {
         $(fn $mf(&mut self, $($ma: $mt),*) -> $mr { self.0.$mf($($ma),*) })*
     };
 }
+pub(crate) use fwd_run;
 
 impl tessera_run::Run for ReadSpy {
     fwd_run! {
