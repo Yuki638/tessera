@@ -27,10 +27,7 @@ pub fn run_gumbel_checks() {
     let t_graph = stepper::<Norm, Swiglu>(&cfg);
     let d_graph = dflash::stepper::<Norm>(&dflash::Config::toy(&spec2, 4, 0, 2, 48));
     let mut dspark_cfg = dflash::Config::toy(&spec2, 4, 0, 2, 48);
-    dspark_cfg.markov = Some(dflash::MarkovConfig {
-        rank: 4,
-        confidence: Some(true),
-    });
+    dspark_cfg.markov = crate::testing::markov(4);
     let ds_graph = dflash::stepper::<Norm>(&dspark_cfg);
     let (tw, dw, dsw) = (
         weights(&t_graph, &mut Noise(211)),

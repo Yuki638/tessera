@@ -451,6 +451,14 @@ pub fn target_spec(vocab: u64, hidden: u64, layers: u64, tied: bool) -> TargetSp
     }
 }
 
+/// A Markov head of `rank` with a confidence gate.
+pub fn markov(rank: u64) -> Option<dflash::MarkovConfig> {
+    Some(dflash::MarkovConfig {
+        rank,
+        confidence: Some(true),
+    })
+}
+
 /// Untied toy decoder over `seqs` slots, tapping layers 1 and 2.
 pub fn toy_tapped(seqs: u64, ctx: u64) -> (decoder::Config, TargetSpec) {
     let mut cfg = decoder::Config::toy(seqs, ctx);
@@ -496,10 +504,7 @@ fn dflash_variant(mut cfg: dflash::Config, variant: Variant) -> dflash::Config {
         }
         Variant::Dspark => {
             (cfg.sliding_window, cfg.sample_from_anchor) = (Some(16), true);
-            cfg.markov = Some(dflash::MarkovConfig {
-                rank: 8,
-                confidence: Some(true),
-            });
+            cfg.markov = markov(8);
         }
     }
     cfg

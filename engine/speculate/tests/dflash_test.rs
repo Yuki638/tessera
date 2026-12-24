@@ -4,7 +4,7 @@ mod common;
 mod dflash_batch;
 
 use common::{
-    answer, asks, collect_ids, dflash2_cfg, gen_ids, host_settings, ids_of, kept_count,
+    answer, asks, collect_ids, dflash2_cfg, gen_ids, host_settings, ids_of, kept_count, markov,
     open_drafter, open_engine, open_tp_dflash, ranks, req, run_all, run_each, sink, spec_events,
     submit_all, target_spec, toy_tapped,
 };

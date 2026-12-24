@@ -158,10 +158,7 @@ fn batch_dflash2_and_kfly() {
 
     let mut d4 = dflash::Config::toy(&spec, 4, 0, 2, 32);
     d4.sample_from_anchor = true;
-    d4.markov = Some(dflash::MarkovConfig {
-        rank: 4,
-        confidence: Some(true),
-    });
+    d4.markov = markov(4);
 
     for (label, d_cfg, seed) in [("dflash2", d2, 163), ("kfly", d3, 167), ("dspark", d4, 173)] {
         let graphs = (t_graph.clone(), dflash::stepper::<Norm>(&d_cfg));

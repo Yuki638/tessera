@@ -37,10 +37,7 @@ fn check_solo_markov() {
     let t_w = weights(&t_graph, &mut Noise(201));
     let mut d_cfg = dflash::Config::toy(&spec, 4, 0, 1, 48);
     d_cfg.sample_from_anchor = true;
-    d_cfg.markov = Some(dflash::MarkovConfig {
-        rank: 8,
-        confidence: Some(true),
-    });
+    d_cfg.markov = crate::testing::markov(8);
     let d_graph = dflash::stepper::<Norm>(&d_cfg);
     let d_w = weights(&d_graph, &mut Noise(203));
 
@@ -127,10 +124,7 @@ fn check_batch_tp2() {
     let t_w = weights(&t_graph, &mut Noise(211));
     let mut mk_cfg = dflash::Config::toy(&spec2, 4, 0, 2, 48);
     mk_cfg.sample_from_anchor = true;
-    mk_cfg.markov = Some(dflash::MarkovConfig {
-        rank: 8,
-        confidence: Some(true),
-    });
+    mk_cfg.markov = crate::testing::markov(8);
     let d_graph = dflash::stepper::<Norm>(&mk_cfg);
     let prompts: [(&[u32], usize); 2] = [(&[2, 6, 1, 4], 20), (&[7, 3, 5], 20)];
     let mut base = open_target(&t_graph, &t_w, 48, &settings);

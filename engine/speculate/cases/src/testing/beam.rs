@@ -70,10 +70,7 @@ pub fn run_beam_checks() {
     let mk_d = |slots: u64| {
         let mut c = dflash::Config::toy(&spec, 4, 0, slots, 48);
         (c.causal, c.sample_from_anchor, c.markov_shortlist) = (true, true, 16);
-        c.markov = Some(dflash::MarkovConfig {
-            rank: 8,
-            confidence: Some(true),
-        });
+        c.markov = crate::testing::markov(8);
         c
     };
     let d1_graph = dflash::stepper::<Norm>(&mk_d(1));
@@ -190,10 +187,7 @@ pub fn run_beam_checks() {
     let mut b2_cfg = dflash::Config::toy(&spec, 2, 0, 1, 48);
     b2_cfg.causal = true;
     b2_cfg.markov_shortlist = 16;
-    b2_cfg.markov = Some(dflash::MarkovConfig {
-        rank: 8,
-        confidence: Some(true),
-    });
+    b2_cfg.markov = crate::testing::markov(8);
     let b2_g = dflash::stepper::<Norm>(&b2_cfg);
     let b2_w = weights(&b2_g, &mut Noise(305));
     let mut dr_b2 = Drafter::open(b2_g, 48, 2, 0, &beam_recipe(2, 2, 1, false), &settings).unwrap();
@@ -283,10 +277,7 @@ fn run_batch_chain(settings: &Settings) {
         d_cfg.sample_from_anchor,
         d_cfg.markov_shortlist,
     ) = (true, true, 16);
-    d_cfg.markov = Some(dflash::MarkovConfig {
-        rank: 8,
-        confidence: Some(true),
-    });
+    d_cfg.markov = crate::testing::markov(8);
     let dg = dflash::stepper::<Norm>(&d_cfg);
     let dw = weights(&dg, &mut Noise(337));
     let prompts: &[(&[u32], usize)] = &[(&[1, 3, 2, 4, 1], 14), (&[4, 2, 1, 3, 2], 12)];

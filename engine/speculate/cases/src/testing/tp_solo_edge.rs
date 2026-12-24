@@ -180,10 +180,7 @@ pub(super) fn ttt_pair() -> (Graph, Graph) {
     let (t_cfg, spec) = crate::testing::toy_tapped(1, 48);
     let mut d_cfg = dflash::Config::toy(&spec, 4, 0, 1, 48);
     d_cfg.sample_from_anchor = true;
-    d_cfg.markov = Some(dflash::MarkovConfig {
-        rank: 8,
-        confidence: Some(true),
-    });
+    d_cfg.markov = crate::testing::markov(8);
     (
         decoder::stepper::<Norm, Swiglu>(&t_cfg),
         dflash::stepper::<Norm>(&d_cfg),
