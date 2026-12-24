@@ -11,7 +11,7 @@ use tessera_speculate::{BatchDFlash, Speculate};
 use tessera_speculate_cases::testing::d2d::fast_skip_policy;
 use tessera_speculate_cases::testing::{
     asks, dflash2_cfg, ids_of, open_dflash as open_dr, open_tp_pair, run_all, spec_events,
-    target_spec,
+    target_spec, toy_dflash_pair, toy_tapped,
 };
 use tessera_testkit::{Noise, weights};
 use tessera_trace::Norm;
@@ -86,9 +86,7 @@ fn dflash_skip_resume() {
 #[test]
 fn dflash_batch_skip() {
     let settings = host_settings();
-    let mut cfg = Config::toy(2, 48);
-    (cfg.tied, cfg.stack.taps) = (false, vec![1, 2]);
-    let spec2 = target_spec(cfg.stack.vocab, cfg.stack.hidden, cfg.stack.layers, false);
+    let (cfg, spec2) = toy_tapped(2, 48);
     let t_graph = stepper::<Norm, Swiglu>(&cfg);
     let d_graph = dflash::stepper::<Norm>(&dflash::Config::toy(&spec2, 4, 0, 2, 48));
     let (t_w, d_w) = (
@@ -309,12 +307,7 @@ fn dflash_grows_kv_pool() {
     use tessera_speculate::SlotDraft;
     use tessera_speculate_cases::testing::{open_drafter, run_each};
 
-    let mut cfg = Config::toy(2, 64);
-    cfg.tied = false;
-    cfg.stack.taps = vec![1, 2];
-    let spec = target_spec(cfg.stack.vocab, cfg.stack.hidden, cfg.stack.layers, false);
-    let t_graph = stepper::<Norm, Swiglu>(&cfg);
-    let d_graph = dflash::stepper::<Norm>(&dflash::Config::toy(&spec, 4, 0, 2, 64));
+    let (t_graph, d_graph) = toy_dflash_pair(2, 64);
     let (tw, dw) = (
         weights(&t_graph, &mut Noise(197)),
         weights(&d_graph, &mut Noise(199)),

@@ -68,12 +68,7 @@ fn stepped(
     batch: &mut BatchDFlash<'_>,
     prompts: &[(&[u32], usize)],
 ) -> (usize, Vec<Vec<u32>>, Vec<Vec<u32>>) {
-    let mut rxs = Vec::new();
-    for r in asks(prompts) {
-        let (s, rx) = sink();
-        batch.submit(r, s);
-        rxs.push(rx);
-    }
+    let rxs = submit_all(batch, asks(prompts));
     let take = || ids_of(&Vec::from_iter(rxs.iter().map(|r| r.try_iter().collect())));
     let (mut more, mut steps) = (batch.step().unwrap(), 1);
     let first = take();

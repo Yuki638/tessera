@@ -2,7 +2,7 @@
 
 use super::helpers::{open_drafter, open_mtp, open_tp_dflash, open_tp_mtp};
 use super::ranks;
-use super::{mla_cfg, target_spec};
+use super::{mla_cfg, target_spec, toy_dflash_pair, toy_tapped};
 use tessera_engine::qwen4_exp::{self, Moe};
 use tessera_engine::testing::{
     collect_ids, gen_events, gen_ids, host_settings, open_engine, open_target, req,
@@ -11,7 +11,7 @@ use tessera_engine::{
     Allowed, Engine, Event, Fault, Graph, Guide, Penalties, Prefix, Recipe, Request, Sampling,
     Steps,
 };
-use tessera_models::decoder::{Config, stepper};
+use tessera_models::decoder::stepper;
 use tessera_models::shared::Swiglu;
 use tessera_models::{dflash, mla, mtp};
 use tessera_speculate::{BatchDFlash, BatchMtp, MtpSpeculate, Speculate};
@@ -135,11 +135,8 @@ fn check_guided_batch(
 
 /// Guided `BatchDFlash` matches plain decoding across masks and penalties.
 pub fn batch_dflash_guided() {
-    let mut cfg = Config::toy(3, 48);
-    cfg.tied = false;
+    let (mut cfg, spec) = toy_tapped(3, 48);
     cfg.stack.steps = Steps::Masked;
-    cfg.stack.taps = vec![1, 2];
-    let spec = target_spec(cfg.stack.vocab, cfg.stack.hidden, cfg.stack.layers, false);
     let d_cfg = dflash::Config::toy(&spec, 4, 0, 3, 48);
     let (t_graph, d_graph) = (
         stepper::<Norm, Swiglu>(&cfg),
@@ -381,14 +378,7 @@ pub fn unguided_host_penalties() {
     }
 
     // Mixed BatchDFlash without Steps::Masked also speculates host penalties.
-    let mut cfg = Config::toy(3, 48);
-    (cfg.tied, cfg.stack.taps) = (false, vec![1, 2]);
-    let spec = target_spec(cfg.stack.vocab, cfg.stack.hidden, cfg.stack.layers, false);
-    let d_cfg = dflash::Config::toy(&spec, 4, 0, 3, 48);
-    let (dg_t, dg_d) = (
-        stepper::<Norm, Swiglu>(&cfg),
-        dflash::stepper::<Norm>(&d_cfg),
-    );
+    let (dg_t, dg_d) = toy_dflash_pair(3, 48);
     let (dtw, ddw) = (
         weights(&dg_t, &mut Noise(233)),
         weights(&dg_d, &mut Noise(239)),
@@ -561,9 +551,8 @@ fn run_tp<D>(
 
 /// 2-rank TP `BatchDFlash` and solo `Speculate` match guided baseline.
 pub fn ranked_guided_dflash() {
-    let mut cfg = Config::toy(3, 48);
-    (cfg.tied, cfg.stack.steps, cfg.stack.taps) = (false, Steps::Masked, vec![1, 2]);
-    let spec = target_spec(cfg.stack.vocab, cfg.stack.hidden, cfg.stack.layers, false);
+    let (mut cfg, spec) = toy_tapped(3, 48);
+    cfg.stack.steps = Steps::Masked;
     let d_cfg = dflash::Config::toy(&spec, 4, 0, 3, 48);
     let (tg, dg) = (
         stepper::<Norm, Swiglu>(&cfg),
