@@ -77,21 +77,15 @@ fn ds41_ring_parity() {
         for &(s, p0, c) in sp {
             for p in p0..p0 + c {
                 let tok = (s * 31 + p * 17 + 5) % cfg.stack.vocab as u32;
-                tk.push(tok);
-                po.push(p);
-                sl.push(s);
                 rs.push(row(s, tok, p));
+                (tk.push(tok), po.push(p), sl.push(s));
             }
         }
         let n = tk.len();
         let ins = [tk, po, sl].map(|v| Tensor::u32(vec![n], v));
         let out = run_kept(&stp, &ws, &mut st, 0, &ins).unwrap();
-        let w: Vec<u32> = out[0]
-            .indices()
-            .unwrap()
-            .iter()
-            .map(|&x| x as u32)
-            .collect();
+        let ids = out[0].indices().unwrap();
+        let w: Vec<u32> = ids.iter().map(|&x| x as u32).collect();
         refs.push((n, rs, w));
     }
     let rec = rec_for(2048, Some(64));

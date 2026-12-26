@@ -4,6 +4,7 @@ use tessera_engine_comm::Sockets;
 use tessera_engine_forward::probe::{Launch, Picked};
 use tessera_lower::Recipe;
 use tessera_models::hy4::{Config, PlainLatent, stepper};
+use tessera_run::Run;
 
 fn open_vis(g: tessera_graph::Graph, links: Option<[Sockets; 2]>, periodic: Option<u64>) -> Engine {
     let mut settings = host_settings();
@@ -171,13 +172,7 @@ fn ranks_park_profile_carries() {
 type PosLog = std::sync::Arc<std::sync::Mutex<Vec<Vec<u32>>>>;
 type ReadCount = std::sync::Arc<std::sync::atomic::AtomicUsize>;
 
-struct ReadSpy(
-    Box<dyn tessera_run::Run>,
-    ReadCount,
-    usize,
-    PosLog,
-    ReadCount,
-);
+struct ReadSpy(Box<dyn Run>, ReadCount, usize, PosLog, ReadCount);
 
 macro_rules! fwd_run {
     ($(ref $f:ident($($a:ident: $t:ty),*) -> $r:ty;)* $(mut $mf:ident($($ma:ident: $mt:ty),*) -> $mr:ty;)*) => {
@@ -187,7 +182,7 @@ macro_rules! fwd_run {
 }
 pub(crate) use fwd_run;
 
-impl tessera_run::Run for ReadSpy {
+impl Run for ReadSpy {
     fwd_run! {
         ref base() -> &tessera_run::Base; ref device() -> String;
         ref platform() -> tessera_gpukit::Platform; ref precision() -> tessera_lower::Precision;
