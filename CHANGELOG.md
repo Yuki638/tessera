@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.25](https://github.com/kindlingai/tessera/compare/v0.8.24...v0.8.25) (2026-12-26)
+
+
+### Bug Fixes
+
+* **tasks,routes:** add the tokenizer's special tokens to text prompts ([#4402](https://github.com/kindlingai/tessera/issues/4402)) ([2396530](https://github.com/kindlingai/tessera/commit/2396530a58ce74dee3e72b5d293b6efdeed9c6b9))
+
+
+### Performance
+
+* **bundle-draft:** repack unquantized MLA MTP weights to mxfp8 ([#4558](https://github.com/kindlingai/tessera/issues/4558)) ([cc0d0b4](https://github.com/kindlingai/tessera/commit/cc0d0b4387fc67b88899dcd920da57b51f2f9caa))
+* **cuda-attention:** parallelize group_pool tail scan and pipeline MXFP8 group indexer ([#4565](https://github.com/kindlingai/tessera/issues/4565)) ([1f306f4](https://github.com/kindlingai/tessera/commit/1f306f4127f42cf486b013d09a8927f12f143610))
+* **cuda-int8:** optimize prep sort/quant, slab flush, guq_tma prefetch, and 2D slab cost model ([#4557](https://github.com/kindlingai/tessera/issues/4557)) ([eb8a34d](https://github.com/kindlingai/tessera/commit/eb8a34dd964419d97bc6fe5216138f2ca16111d2))
+* **cuda-trellis-moe:** add down_w_tma knob for MoE down weight TMA ([#4564](https://github.com/kindlingai/tessera/issues/4564)) ([d9b0423](https://github.com/kindlingai/tessera/commit/d9b04230e8f2985c015fb5623c7d52fffe89f95a))
+
 ## [0.8.24](https://github.com/kindlingai/tessera/compare/v0.8.23...v0.8.24) (2026-12-26)
 
 
