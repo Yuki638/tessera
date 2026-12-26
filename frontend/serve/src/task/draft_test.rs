@@ -347,3 +347,109 @@ fn draft_recipe_inheritance() {
         && r.sums.named.last() == st));
     assert!(chk(&o, &|r| r.sums.spots.last() == st));
 }
+
+#[test]
+fn mtp_single_slot_reuses_prefix() {
+    use tessera_engine::testing::{collect_ids, float_weights, gen_ids, kept_k, req};
+    use tessera_engine::{MtpDrafter, SpecLen, qwen35};
+
+    let s = host_settings();
+    let mut c = qwen35::small();
+    (c.stack.max_seqs, c.stack.max_context) = (1, 48);
+    c.stack.taps = vec![qwen35::mtp_tap_layer(&c)];
+    let tg = qwen35::stepper(&c);
+    let mg = qwen35::mtp_stepper(&qwen35::mtp_config(&c));
+    let (tw, mw) = (float_weights(&tg, 71), float_weights(&mg, 79));
+
+    let mut base = Engine::open(tg.clone(), 48, &Recipe::default(), &s).unwrap();
+    base.load(&tw).unwrap();
+    let first = vec![1u32, 3, 5, 2, 7, 4, 6, 8];
+    let reply = gen_ids(&mut base, req(&first, 4));
+    let followup: Vec<u32> = first
+        .iter()
+        .chain(&reply)
+        .copied()
+        .chain(std::iter::once(9))
+        .collect();
+    let want_followup = gen_ids(&mut base, req(&followup, 4));
+
+    for paged in [false, true] {
+        let mut recipe = Recipe::default();
+        if paged {
+            recipe.share_kept(48);
+        }
+        let mut engine = Engine::open(tg.clone(), 48, &recipe, &s).unwrap();
+        engine.load(&tw).unwrap();
+        let mut drafter = MtpDrafter::open(mg.clone(), 48, &recipe, &s).unwrap();
+        drafter.load(&mw).unwrap();
+
+        let mut o = spec_opts(Default::default(), 1, Vec::new());
+        assert!(o.switch("--reuse-prefix"));
+        let turns = Arc::new(Turns::new(tessera_routes::mocks::RULES));
+        let slot: tessera_routes::Slot = Default::default();
+        let step = Progress::default().step("l", Unit::Items, None);
+        let load = super::Load::new(&o, crate::loading_test::INFO, &slot, step, None, &turns);
+
+        let (tx, rx) = mpsc::channel();
+        let send = |prompt: &[u32]| {
+            let (etx, erx) = mpsc::channel();
+            tx.send(Job::new(
+                req(prompt, 4),
+                Box::new(move |e| etx.send(e).is_ok()),
+            ))
+            .unwrap();
+            erx
+        };
+        let rx1 = send(&first);
+        let rx2 = send(&followup);
+        let rx3 = send(&followup);
+        drop(tx);
+
+        let mut jobs = Feed::new(rx, Box::new(Arrival::default()));
+        let sl = SpecLen::fixed(2);
+        let asked = super::mtp::run_mtp_step(
+            &load,
+            &s,
+            (&mut engine, &mut drafter),
+            &mut jobs,
+            None,
+            2,
+            &sl,
+        )
+        .unwrap();
+        assert!(asked.is_none());
+
+        let ev1: Vec<_> = rx1.into_iter().collect();
+        let ev2: Vec<_> = rx2.into_iter().collect();
+        let ev3: Vec<_> = rx3.into_iter().collect();
+        assert_eq!(collect_ids(&ev1), reply, "paged={paged}");
+        assert_eq!(collect_ids(&ev2), want_followup, "paged={paged}");
+        assert_eq!(collect_ids(&ev3), want_followup, "paged={paged}");
+        assert_eq!(kept_k(&ev1).unwrap_or(0), 0, "paged={paged}");
+        assert!(
+            kept_k(&ev2).unwrap_or(0) > 0,
+            "follow-up did not reuse prefix with slots=1 (paged={paged})"
+        );
+        assert!(
+            kept_k(&ev3).unwrap_or(0) > 0,
+            "repeated follow-up did not reuse prefix with slots=1 (paged={paged})"
+        );
+    }
+
+    let plain = spec_opts(Default::default(), 1, Vec::new());
+    assert!(!super::mtp::mtp_batched(&plain));
+    let mut reuse = spec_opts(Default::default(), 1, Vec::new());
+    assert!(reuse.switch("--reuse-prefix"));
+    assert!(super::mtp::mtp_batched(&reuse));
+    let mut guided = spec_opts(Default::default(), 1, Vec::new());
+    assert!(guided.switch("--reuse-prefix") && guided.switch("--guided"));
+    let turns = Arc::new(Turns::new(tessera_routes::mocks::RULES));
+    let slot: tessera_routes::Slot = Default::default();
+    let mk_load = |opts| {
+        let step = Progress::default().step("l", Unit::Items, None);
+        super::Load::new(opts, crate::loading_test::INFO, &slot, step, None, &turns)
+    };
+    assert!(!super::mtp::spec_batched(&mk_load(&plain)));
+    assert!(super::mtp::spec_batched(&mk_load(&reuse)));
+    assert!(!super::mtp::spec_batched(&mk_load(&guided)));
+}
