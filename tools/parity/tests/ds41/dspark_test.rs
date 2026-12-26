@@ -1,5 +1,6 @@
-use tessera_graph::{DimName, Graph, Parts, PathSeg, Placement, verify};
-use tessera_interp::{Store, Tensor, run_kept, run_parts};
+use tessera_graph::{DimName, Graph, Op, Parts, PathSeg, Placement, Stage, verify};
+use tessera_graph_passes::MoeShard;
+use tessera_interp::{Store, Tensor, run, run_kept, run_parts};
 use tessera_lower::form::F32_FORM;
 use tessera_lower::{Device, Pins, Wants, lower, lower_upto};
 use tessera_models::dflash_shard;
@@ -203,4 +204,111 @@ fn dspark_shard_and_parity() {
         false,
     );
     assert_sharded(&fsh.graph, &["markov_head.markov_w2"], false);
+}
+
+fn shift_inputs(cfg: &Config, blk: usize, with_ctx: bool) -> Vec<Tensor> {
+    let u = |v: Vec<u32>| Tensor::u32(vec![v.len()], v);
+    let (picks, tw) = (2usize, cfg.tap_width() as usize);
+    let ctx = if with_ctx { 2 } else { 0 };
+    let mut toks = vec![cfg.noise_token; picks * blk];
+    (toks[0], toks[blk]) = (5, 11);
+    let (mut bp, mut bs, mut kp, mut ks) = (vec![], vec![], vec![], vec![]);
+    for s in 0..picks as u32 {
+        kp.extend(0..ctx as u32);
+        ks.extend(vec![s; ctx]);
+        bp.extend(ctx as u32..(ctx + blk) as u32);
+        bs.extend(vec![s; blk]);
+    }
+    kp.extend(&bp);
+    ks.extend(&bs);
+    let att = vec![(ctx + blk - 1) as u32; picks * blk];
+    let mut x = vec![u(toks), u(bp), u(bs), u(att)];
+    if with_ctx {
+        let t: Vec<f32> = (0..picks * ctx * tw)
+            .map(|i| ((i * 7 + 3) % 19) as f32 * 0.05)
+            .collect();
+        x.push(Tensor::f32(vec![picks * ctx, tw], t));
+    }
+    x.extend([u(kp), u(ks)]);
+    x
+}
+
+fn check_shift_run(cfg: &Config, g0: &Graph, g1: &Graph, sh: &Graph, parts: &Parts) {
+    let mut ws1 = fill_weights(g1, cfg);
+    let w0: Vec<_> = g0
+        .weights
+        .iter()
+        .map(|w| ws1[g1.weights.iter().position(|x| x.path == w.path).unwrap()].clone())
+        .collect();
+    let set_bias = |ws: &mut [Tensor], b: &[f32]| {
+        for (w, t) in g1.weights.iter().zip(ws.iter_mut()) {
+            let n = PathSeg::dotted(&w.path);
+            if n == "markov_head.w2_bias" || n == "markov_head.w2_bias_rep" {
+                *t = Tensor::f32(t.shape.clone(), b.to_vec());
+            }
+        }
+    };
+    let entries = [(0, 3, true), (1, 3, false), (3, 5, true), (4, 5, false)];
+    set_bias(&mut ws1, &vec![0.0; cfg.stack.vocab as usize]);
+    for (e, blk, ctx) in entries {
+        let x = shift_inputs(cfg, blk, ctx);
+        let (a, b) = (run(g0, &w0, e, &x).unwrap(), run(g1, &ws1, e, &x).unwrap());
+        check_out(&a, &b, 1e-5, "zero-bias");
+    }
+    let bias: Vec<f32> = (0..cfg.stack.vocab as usize)
+        .map(|i| if i % 2 == 0 { 5.0 } else { -5.0 })
+        .collect();
+    set_bias(&mut ws1, &bias);
+    let mut changed = false;
+    for (e, blk, ctx) in entries {
+        let x = shift_inputs(cfg, blk, ctx);
+        let (a, b) = (run(g0, &w0, e, &x).unwrap(), run(g1, &ws1, e, &x).unwrap());
+        let tp2 = run_parts(sh, &ws1, e, &x, parts).unwrap();
+        check_out(&b, &tp2, 1e-4, "shift-tp2");
+        if a[0].indices().unwrap() == b[0].indices().unwrap() {
+            let d = a[2]
+                .floats()
+                .unwrap()
+                .iter()
+                .zip(b[2].floats().unwrap())
+                .map(|(x, y)| (x - y).abs())
+                .fold(0.0f32, f32::max);
+            assert!(d < 1e-4, "logits diff={d}");
+        } else {
+            changed = true;
+        }
+    }
+    assert!(changed, "nonzero shift bias must alter screening");
+}
+
+#[test]
+fn dspark_shift_parity() {
+    let mut cfg = Config::small(&TargetCfg::ds41_small());
+    (cfg.stack.ffn, cfg.markov_shortlist, cfg.markov_shift) = (512, 16, true);
+    cfg.wide_block_size = Some(5);
+    let mut c0 = cfg.clone();
+    c0.markov_shift = false;
+    let (g0, g1) = (stepper::<Moe>(&c0), stepper::<Moe>(&cfg));
+    verify(&g0).unwrap();
+    verify(&g1).unwrap();
+    let parts = Parts::even(2);
+    let sh = dflash_shard::shard_with(&g1, &parts, &|_, _, _, _| true, MoeShard::Tp, 0).unwrap();
+    verify(&sh.graph).unwrap();
+    let pl = |name: &str| {
+        sh.graph
+            .weights
+            .iter()
+            .find(|w| PathSeg::dotted(&w.path) == name)
+            .unwrap()
+            .ty
+            .placement
+    };
+    assert_eq!(pl("layers.0.ffn.gate"), Placement::split(1));
+    assert_eq!(pl("layers.0.ffn.down"), Placement::split(2));
+    assert_eq!(pl("markov_head.w2_bias"), Placement::split(0));
+    assert_eq!(pl("markov_head.w2_bias_rep"), Placement::Replicated);
+    assert!(sh.graph.nodes.iter().any(|n| {
+        matches!(&n.op, Op::Row(r) if r.0 == [Stage::AllGather]) && n.ty.shape.0.len() == 3
+    }));
+    check_shift_run(&cfg, &g0, &g1, &sh.graph, &parts);
 }
