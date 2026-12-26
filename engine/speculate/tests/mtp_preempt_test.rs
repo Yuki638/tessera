@@ -4,8 +4,8 @@ mod common;
 
 use common::{
     asks, collect_ids, gen_events, gen_ids, greedy_answers, host_settings, ids_of, image,
-    kept_count, mla_cfg, open_drafter, open_engine, open_mtp_on, open_mtp_pair, open_target, req,
-    run_all, run_each, ssd_stores, submit_all, target_spec, tight_paged,
+    kept_count, mla_cfg, open_drafter, open_engine, open_mtp_on, open_mtp_pair, open_target, ranks,
+    req, run_all, run_each, ssd_stores, submit_all, target_spec, tight_paged,
 };
 use tessera_engine::comm::Sockets;
 use tessera_engine::kv::KvConfig;
