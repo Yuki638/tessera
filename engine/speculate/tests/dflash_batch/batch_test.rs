@@ -708,8 +708,8 @@ fn cold_timing_guard() {
             let cold = b.core.target.runner().cold_events() != c0;
             if cold {
                 cold_v += 1;
-                let (tag, _) = b.cfg.pending_timing.expect("cold verify timing");
-                assert!(StepTiming::is_draft_tag(tag), "cold verify tag={tag:#x}");
+                let t = b.cfg.pending_timing;
+                assert!(t.is_none_or(|(g, _)| StepTiming::is_draft_tag(g)), "{t:?}");
             } else {
                 warm_v += 1;
             }

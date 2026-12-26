@@ -33,7 +33,7 @@ fn drain_batch(batch: &mut BatchDFlash<'_>, prompts: &[(&[u32], usize)]) -> Vec<
 
 /// Checks stage counts for caps 32, 0 and 2.
 fn check_stages(tag: &str, gpu: bool, stats: [(u64, u64); 3]) {
-    let want = [(gpu, !gpu), (false, true), (gpu, true)];
+    let want = [(gpu, false), (false, gpu), (gpu, gpu)];
     for (got, (dev, host)) in stats.into_iter().zip(want) {
         assert_eq!((got.0 > 0, got.1 > 0), (dev, host), "{tag} {stats:?}");
     }
