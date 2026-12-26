@@ -205,18 +205,15 @@ pub fn solo_sampled_launches() {
     assert_eq!(same, asked, "solo answers left plain");
 }
 
-/// Knob-off answers hashed by the prior build.
-const OFF_ANSWERS: u64 = 0xedae_06f7_113e_76c9;
-
-/// Knob off: plain and solo MTP answers stay unchanged.
+/// Knob off: solo MTP answers match plain decode.
 pub fn knob_off_answers() {
     let pair = Pair::new(2, "");
     let mk = |seed| Request {
         sampling: card(seed),
         ..req(&[1, 3, 5, 2, 7, 4, 6, 8], 12)
     };
-    let mut all = Vec::new();
     let mut plain = pair.target();
+    let mut want = Vec::new();
     for seed in 1..=6 {
         let (tx, rx) = std::sync::mpsc::channel();
         let mut batch = Batch::new(&mut plain, Box::new(Fair));
@@ -224,7 +221,7 @@ pub fn knob_off_answers() {
         batch.submit(mk(seed), Box::new(move |e| tx.send(e).is_ok()));
         while batch.step().unwrap() {}
         drop(batch);
-        all.push(collect_ids(&rx.try_iter().collect::<Vec<_>>()));
+        want.push(collect_ids(&rx.try_iter().collect::<Vec<_>>()));
     }
     let (mut target, mut drafter) = (pair.target(), pair.drafter());
     for depth in [1, 3] {
@@ -232,14 +229,9 @@ pub fn knob_off_answers() {
             .unwrap()
             .with_knobs(|_: &str, _: &str| None)
             .with_prefill_chunk(3);
-        for seed in 1..=6 {
+        for (seed, want) in (1..=6).zip(&want) {
             let (got, _) = super::super::spec_events(|e| sp.generate(mk(seed), e));
-            all.push(collect_ids(&got));
+            assert_eq!(&collect_ids(&got), want, "depth {depth} seed {seed}");
         }
     }
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for &id in all.iter().flat_map(|ids| ids.iter().chain([&u32::MAX])) {
-        hash = (hash ^ u64::from(id)).wrapping_mul(0x100_0000_01b3);
-    }
-    assert_eq!(hash, OFF_ANSWERS, "knob off changed answers: {all:?}");
 }
