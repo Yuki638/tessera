@@ -77,8 +77,10 @@ fn ds41_ring_parity() {
         for &(s, p0, c) in sp {
             for p in p0..p0 + c {
                 let tok = (s * 31 + p * 17 + 5) % cfg.stack.vocab as u32;
+                tk.push(tok);
+                po.push(p);
+                sl.push(s);
                 rs.push(row(s, tok, p));
-                (tk.push(tok), po.push(p), sl.push(s));
             }
         }
         let n = tk.len();
