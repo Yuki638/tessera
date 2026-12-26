@@ -6,7 +6,7 @@ use tessera_engine::qwen4_exp::{Config, Moe, mtp_config, mtp_stepper, mtp_tap_la
 use tessera_engine::testing::{
     collect_ids, float_weights, gen_ids, host_settings, kept_k, ple_table, req, two_place,
 };
-use tessera_engine::{Engine, Event, PleStore, Recipe, qwen35};
+use tessera_engine::{Engine, PleStore, Recipe, qwen35};
 use tessera_speculate::{BatchMtp, Drafter, MtpDrafter};
 
 fn paged_recipe(paged: bool) -> Recipe {
