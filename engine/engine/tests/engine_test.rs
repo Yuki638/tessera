@@ -322,7 +322,7 @@ fn mla_radix_index() {
     cfg.index.as_mut().unwrap().keep = 64;
     let prefill: Vec<Row> = (0..72u32).map(|p| row(0, (p * 7 + 3) % 64, p)).collect();
     let g = mla::stepper::<mla::RotatedMoe>(&cfg);
-    interp_parity(&g, 13, 128, &[&prefill, &[row(0, 11, 72)]]);
+    interp_parity(&g, 13, 128, &[&prefill[..], &[row(0, 11, 72)]]);
 }
 
 /// A paged recipe with `rows` kept rows if set.
