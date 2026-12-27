@@ -246,14 +246,14 @@ pub(super) fn open_mtp(
 impl_spec_run!(DflySpeculate<'_>, MtpSpeculate<'_>, DualSpeculate<'_>);
 impl_spec_batch!(BatchMtp<'_>, BatchDfly<'_>);
 
-/// Whether DFly or dual speculative decoding runs through its batched loop.
-pub(super) fn spec_batched(load: &Load) -> bool {
-    let o = load.options;
-    o.slots > 1 || o.live() || (load.on("--reuse-prefix") && !load.on("--guided"))
+/// Whether DFly or dual speculative decoding uses its batched loop.
+pub(super) fn spec_batched(o: &Options) -> bool {
+    let on = |flag| o.given.contains_key(flag);
+    o.slots > 1 || o.live() || (on("--reuse-prefix") && !on("--guided"))
 }
 
 fn open_hy4_dfly(load: &Load, settings: Settings, depth: usize) -> Result<(), String> {
-    let (o, batched) = (load.options, spec_batched(load));
+    let (o, batched) = (load.options, spec_batched(load.options));
     let b = begin(load, &settings, (batched, false))?;
     let (target_links, draft_links) = split_links(b.links);
     let at = [o.slots as u64, o.max_model_len as u64];
@@ -442,33 +442,6 @@ pub(super) fn mtp_batched(o: &Options) -> bool {
     o.slots > 1 || o.given.contains_key("--reuse-prefix") || prefix_marks(o) > 0 || o.live()
 }
 
-pub(super) fn run_mtp_step(
-    load: &Load,
-    settings: &Settings,
-    (engine, drafter): (&mut Engine, &mut MtpDrafter),
-    jobs: &mut super::intake::Feed<tessera_tasks::Job>,
-    tuner: Option<&Tuner>,
-    depth: usize,
-    sl: &SpecLen,
-) -> Result<Option<super::tune::Asked>, String> {
-    let (o, batched) = (load.options, mtp_batched(load.options));
-    let cap = if batched {
-        load.count("--spec-len", depth).min(depth)
-    } else {
-        depth
-    };
-    match batched {
-        true => {
-            let mut b = mtp_batch(load, engine, drafter, cap, sl)?;
-            drive_tuned(&mut b, jobs, tuner, load.priority.as_ref())
-        }
-        false => {
-            let mut s = mtp_solo(o, engine, drafter, depth, sl)?;
-            serve_tuned(settings, jobs, tuner, ("mtp", o.ranks.alone()), &mut s)
-        }
-    }
-}
-
 fn serve_mtp(
     load: &Load,
     settings: &Settings,
@@ -507,15 +480,22 @@ fn serve_mtp(
     let _abort = tuner.as_deref().map(Tuner::guard);
     let mut jobs = served.queue(load);
     loop {
-        let asked = run_mtp_step(
-            load,
-            settings,
-            (&mut engine, &mut drafter),
-            &mut jobs,
-            tuner.as_deref(),
-            depth,
-            &sl,
-        )?;
+        let asked = match batched {
+            true => {
+                let mut b = mtp_batch(load, &mut engine, &mut drafter, cap, &sl)?;
+                drive_tuned(&mut b, &mut jobs, tuner.as_deref(), load.priority.as_ref())?
+            }
+            false => {
+                let mut s = mtp_solo(o, &mut engine, &mut drafter, depth, &sl)?;
+                serve_tuned(
+                    settings,
+                    &mut jobs,
+                    tuner.as_deref(),
+                    ("mtp", o.ranks.alone()),
+                    &mut s,
+                )?
+            }
+        };
         let (Some(asked), Some(tuner), Some(kept)) = (asked, &tuner, &mut kept) else {
             break;
         };
@@ -845,7 +825,7 @@ pub(super) fn open_dual_at(
     draft_dir: &std::path::Path,
 ) -> Result<(), String> {
     let (o, depth) = (load.options, mtp_depth(load));
-    let batched = spec_batched(load);
+    let batched = spec_batched(load.options);
     let b = begin(load, &settings, (batched, false))?;
     let (target_links, dflash_links, mtp_links) = split_dual(b.links);
     let at_batch = [o.slots as u64, o.max_model_len as u64];
@@ -918,7 +898,7 @@ pub(super) fn open_dual_at(
     check_lowering(o, &mut engine, Some(max_decode))?;
     super::draft::warm_drafter(o, &engine, &mut drafter)?;
     warm_mtp(o, &mut mtp, max_mtp)?;
-    let batched = spec_batched(load);
+    let batched = spec_batched(load.options);
     let (served, _) = serving(
         load,
         b.mode,
