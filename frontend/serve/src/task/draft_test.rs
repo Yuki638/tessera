@@ -350,15 +350,11 @@ fn draft_recipe_inheritance() {
     rl.dtype.push(Dtype::parse("@sum=f32").unwrap());
     o.draft_lower = Some(rl);
     let st = Some(&("*".into(), DType::F32));
-    assert!(chk(&o, &|r| r.sums.all == Some(DType::F32)
-        && r.sums.named.last() == st));
+    let f = Some(DType::F32);
+    assert!(chk(&o, &|r| r.sums.all == f && r.sums.named.last() == st));
     assert!(chk(&o, &|r| r.sums.spots.last() == st));
-}
-#[test]
-fn single_slot_reuse() {
-    use super::mtp::{mtp_batched, spec_batched};
-    let mut o = spec_opts(Default::default(), 1, vec![]);
-    assert!(!mtp_batched(&o) && !spec_batched(&o));
-    assert!(o.switch("--reuse-prefix") && mtp_batched(&o) && spec_batched(&o));
-    assert!(o.switch("--guided") && mtp_batched(&o) && !spec_batched(&o));
+    use super::mtp::{mtp_batched as mb, spec_batched as sb};
+    let mut s = spec_opts(Default::default(), 1, vec![]);
+    assert!(!mb(&s) && !sb(&s) && s.switch("--reuse-prefix") && mb(&s) && sb(&s));
+    assert!(s.switch("--guided") && mb(&s) && !sb(&s));
 }

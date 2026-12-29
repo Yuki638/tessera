@@ -284,9 +284,9 @@ fn open_hy4_dfly(load: &Load, settings: Settings, depth: usize) -> Result<(), St
         load_weights!(d, pair.weights, progress, count, "DFly2 weights")?;
         Ok(d)
     })?;
-    let (o, s) = (load.options, &settings);
+    let (o, s, dk, slots) = (load.options, &settings, pair.draft_k, load.options.slots);
     let res = (
-        o.slots * (pair.draft_k + 1),
+        slots * (dk + 1),
         drafter.held_bytes(),
         drafter.attic_bytes(),
         |p| drafter.peak_bytes(p),
@@ -300,12 +300,7 @@ fn open_hy4_dfly(load: &Load, settings: Settings, depth: usize) -> Result<(), St
         res,
         None,
     )?;
-    let (secs, dev, dk, slots) = (
-        b.start.elapsed().as_secs_f64(),
-        engine.device(),
-        pair.draft_k,
-        o.slots,
-    );
+    let (secs, dev) = (b.start.elapsed().as_secs_f64(), engine.device());
     note!(
         o.progress,
         "{dev}: loaded target + dfly (k={dk}, slots {slots}) in {secs:.1} s"
@@ -314,25 +309,14 @@ fn open_hy4_dfly(load: &Load, settings: Settings, depth: usize) -> Result<(), St
     let max_decode = warm_spec_cap(o, &engine, dk, own);
     check_lowering(o, &mut engine, Some(max_decode))?;
     warm_dfly(o, &engine, &mut drafter)?;
-    let (served, tuner) = serving(
-        load,
-        b.mode,
-        &mut engine,
-        (target, &recipe),
-        None,
-        s,
-        (batched, Some(ReloadMode::LiveOnly)),
-    )?;
+    let mode = (batched, Some(ReloadMode::LiveOnly));
+    let (served, tuner) = serving(load, b.mode, &mut engine, (target, &recipe), None, s, mode)?;
     if let Some(t) = &tuner {
         t.set_draft_k(load.count("--spec-len", dk).min(dk));
     }
-    let adp = auto_dflash_adaptive(
-        slots,
-        load.on("--spec-len"),
-        engine.moe_shape(),
-        drafter.has_conf(),
-    );
-    let cost = if drafter.has_conf() {
+    let conf = drafter.has_conf();
+    let adp = auto_dflash_adaptive(slots, load.on("--spec-len"), engine.moe_shape(), conf);
+    let cost = if conf {
         CostModel::dflash()
     } else {
         CostModel::mtp()
